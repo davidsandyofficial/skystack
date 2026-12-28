@@ -1,9 +1,19 @@
 # SkyStack
 
+**[▶ Play: https://davidsandyofficial.com/skystack/](https://davidsandyofficial.com/skystack/)**
+
+[![License](https://img.shields.io/github/license/davidsandyofficial/skystack)](LICENSE) [![Live demo](https://img.shields.io/badge/demo-play%20live-brightgreen)](https://davidsandyofficial.com/skystack/)
+
+Part of [David Sandy Official](https://davidsandyofficial.com/).
+
 A mobile-first 3D isometric stacking browser game & installable PWA built with **Three.js (WebGL2)**, **TypeScript**, **Vite**, and procedural **Web Audio API** synthesis.
 
+![SkyStack screenshot](docs/screenshot.jpg)
+
 ## Live Demo
+- **David Sandy Official:** https://davidsandyofficial.com/skystack/
 - **GitHub Pages:** https://davidsandyofficial.github.io/skystack/
+- Listed with [all free browser games and tools](https://davidsandyofficial.com/app/)
 
 ## Features
 - **Classic Isometric 3D Slicing** on alternating X/Z axes with spinning tumbling physics debris.
@@ -14,6 +24,13 @@ A mobile-first 3D isometric stacking browser game & installable PWA built with *
 - **Daily Tower Challenge:** Deterministic UTC date-seeded speed and wind-shift curve.
 - **4 Unlockable PBR Themes:** Ceramic, Brushed Gold, Frosted Glass, and Obsidian Glow saved in `localStorage`.
 - **Dual Packaging:** Installable PWA (`manifest.webmanifest`, `sw.js`, 4 PNG icons) + WordPress-safe `?embed=1` iframe mode (`.sml-stack-*` scoped CSS) + flat production `.htaccess`.
+
+## Controls
+
+- **Start:** Choose **Classic** or **Daily Tower**, then tap **TAP TO STACK** or press `Space`.
+- **Drop a slab:** Tap or click anywhere on the game, or press `Space`.
+- **Pause:** Press `Esc` or `P`, or use the pause button.
+- **Motion and sound:** Use the buttons at the top right to toggle reduced motion or mute audio.
 
 ## Local Development
 
@@ -33,3 +50,8 @@ Type-checks with `tsc --noEmit` and outputs a self-contained static bundle in `d
 ## GitHub Pages Deployment
 
 Push to `main`. The included `.github/workflows/deploy.yml` builds and publishes `dist/` automatically via `actions/deploy-pages@v4` (enable **Settings → Pages → Source: GitHub Actions** once in the repo).
+
+## More from David Sandy
+
+- [All free browser games and tools](https://davidsandyofficial.com/app/)
+- [David Sandy Official](https://davidsandyofficial.com/)
