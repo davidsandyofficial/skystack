@@ -55,3 +55,12 @@ Push to `main`. The included `.github/workflows/deploy.yml` builds and publishes
 
 - [All free browser games and tools](https://davidsandyofficial.com/app/)
 - [David Sandy Official](https://davidsandyofficial.com/)
+
+## Attribution & Embedding
+
+If you host, fork, or embed this game, please keep the visible attribution link to the original live page on my site. When you embed it in an iframe, add this credit below the iframe:
+
+```html
+<p><a href="https://davidsandyofficial.com/skystack/">SkyStack</a> by David Sandy, originally published on <a href="https://davidsandyofficial.com/">davidsandyofficial.com</a>.</p>
+```
+
