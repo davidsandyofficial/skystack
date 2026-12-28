@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#141a44" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="SkyStack" />
+    <meta
+      name="description"
+      content="SkyStack — Ultra-crisp mobile-first 3D isometric stacking game with Fever Overdrive, living atmospheric biomes, Daily Tower Challenges, and procedural pentatonic audio."
+    />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./icons/icon-180.png" />
+    <title>SkyStack</title>
+  </head>
+  <body class="sml-stack-body">
+    <div id="sml-stack-root" class="sml-stack-root" data-state="TITLE">
+      <canvas id="sml-stack-canvas" class="sml-stack-canvas" aria-label="SkyStack 3D Game Canvas"></canvas>
+
+      <!-- Subtle Fever vignette & milestone flash overlays -->
+      <div id="sml-stack-fever-vignette" class="sml-stack-fever-vignette" aria-hidden="true"></div>
+      <div id="sml-stack-flash" class="sml-stack-flash" aria-hidden="true"></div>
+
+      <!-- Floating callout layer -->
+      <div id="sml-stack-callouts" class="sml-stack-callouts" aria-live="polite"></div>
+
+      <!-- Top HUD bar (always lightweight & notch-safe) -->
+      <header class="sml-stack-hud-top">
+        <div class="sml-stack-hud-left">
+          <div class="sml-stack-mode-pill" id="sml-stack-biome-pill">DAWN HORIZON</div>
+          <div class="sml-stack-shield-pill" id="sml-stack-shield-pill" hidden>SHIELD</div>
+        </div>
+        <div class="sml-stack-hud-actions" role="toolbar" aria-label="Game controls">
+          <button
+            id="sml-stack-btn-motion"
+            class="sml-stack-icon-btn"
+            type="button"
+            title="Toggle reduced motion"
+            aria-label="Toggle reduced motion"
+            aria-pressed="false"
+          >
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="4"></circle>
+              <path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3"></path>
+            </svg>
+          </button>
+          <button
+            id="sml-stack-btn-mute"
+            class="sml-stack-icon-btn"
+            type="button"
+            title="Toggle audio"
+            aria-label="Toggle audio"
+            aria-pressed="false"
+          >
+            <svg id="sml-stack-icon-sound-on" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+              <path d="M15.5 8.5a5 5 0 0 1 0 7"></path>
+              <path d="M18.8 5.2a9.5 9.5 0 0 1 0 13.6"></path>
+            </svg>
+            <svg id="sml-stack-icon-sound-off" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+              <line x1="23" y1="9" x2="17" y2="15"></line>
+              <line x1="17" y1="9" x2="23" y2="15"></line>
+            </svg>
+          </button>
+          <button
+            id="sml-stack-btn-pause"
+            class="sml-stack-icon-btn"
+            type="button"
+            title="Pause (Esc / P)"
+            aria-label="Pause game"
+            hidden
+          >
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+              <line x1="8" y1="5" x2="8" y2="19"></line>
+              <line x1="16" y1="5" x2="16" y2="19"></line>
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- Live Score Readout -->
+      <div class="sml-stack-score-wrap" id="sml-stack-score-wrap" aria-live="polite" hidden>
+        <div class="sml-stack-score" id="sml-stack-score">0</div>
+        <div class="sml-stack-subscore">
+          <span id="sml-stack-floor">0F</span>
+          <span class="sml-stack-dot" aria-hidden="true">·</span>
+          <span id="sml-stack-best-inline">BEST 0</span>
+        </div>
+        <div class="sml-stack-streak-meter" id="sml-stack-streak-meter" hidden>
+          <span class="sml-stack-streak-label" id="sml-stack-streak-label">PERFECT ×1</span>
+          <div class="sml-stack-streak-track">
+            <div class="sml-stack-streak-fill" id="sml-stack-streak-fill"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Title Overlay (floating cleanly over live animated 3D tower) -->
+      <section id="sml-stack-title" class="sml-stack-overlay sml-stack-title-overlay">
+        <div class="sml-stack-title-inner">
+          <div class="sml-stack-eyebrow" id="sml-stack-daily-badge">3D ISOMETRIC STACKER</div>
+          <h1 class="sml-stack-logo">SKY<span>STACK</span></h1>
+          <div class="sml-stack-pb-chip" id="sml-stack-title-pb">BEST 0 · 0F</div>
+
+          <div class="sml-stack-segmented" role="tablist" aria-label="Game mode">
+            <button id="sml-stack-mode-classic" class="sml-stack-seg-btn is-active" type="button" role="tab" aria-selected="true">
+              Classic
+            </button>
+            <button id="sml-stack-mode-daily" class="sml-stack-seg-btn" type="button" role="tab" aria-selected="false">
+              Daily Tower
+            </button>
+          </div>
+
+          <div class="sml-stack-themes" id="sml-stack-themes" role="radiogroup" aria-label="Slab theme"></div>
+
+          <button id="sml-stack-btn-start" class="sml-stack-primary-btn" type="button">
+            TAP TO STACK
+          </button>
+
+          <div class="sml-stack-hint">Tap anywhere or press <kbd>Space</kbd></div>
+
+          <button id="sml-stack-btn-install" class="sml-stack-ghost-btn" type="button" hidden>
+            Install App
+          </button>
+        </div>
+      </section>
+
+      <!-- Pause Overlay -->
+      <section id="sml-stack-pause" class="sml-stack-overlay sml-stack-modal-overlay" hidden>
+        <div class="sml-stack-card">
+          <div class="sml-stack-card-kicker">PAUSED</div>
+          <h2 class="sml-stack-card-title">Tower Hold</h2>
+          <div class="sml-stack-card-actions">
+            <button id="sml-stack-btn-resume" class="sml-stack-primary-btn" type="button">Resume</button>
+            <button id="sml-stack-btn-restart-pause" class="sml-stack-secondary-btn" type="button">Restart</button>
+            <button id="sml-stack-btn-home-pause" class="sml-stack-ghost-btn" type="button">Title Screen</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Game Over Shareable Scorecard -->
+      <section id="sml-stack-gameover" class="sml-stack-overlay sml-stack-modal-overlay" hidden>
+        <div class="sml-stack-card sml-stack-scorecard">
+          <div class="sml-stack-card-kicker" id="sml-stack-go-kicker">RUN COMPLETE</div>
+          <div class="sml-stack-go-score-row">
+            <div class="sml-stack-go-score" id="sml-stack-go-score">0</div>
+            <div class="sml-stack-new-best" id="sml-stack-go-newbest" hidden>NEW BEST</div>
+          </div>
+          <div class="sml-stack-rank-pill" id="sml-stack-go-rank">SKY NOVICE</div>
+
+          <div class="sml-stack-stats-grid">
+            <div class="sml-stack-stat">
+              <div class="sml-stack-stat-val" id="sml-stack-go-floors">0F</div>
+              <div class="sml-stack-stat-lbl">Floors</div>
+            </div>
+            <div class="sml-stack-stat">
+              <div class="sml-stack-stat-val" id="sml-stack-go-streak">0</div>
+              <div class="sml-stack-stat-lbl">Max Streak</div>
+            </div>
+            <div class="sml-stack-stat">
+              <div class="sml-stack-stat-val" id="sml-stack-go-best">0</div>
+              <div class="sml-stack-stat-lbl">Best</div>
+            </div>
+          </div>
+
+          <div class="sml-stack-unlock-banner" id="sml-stack-go-unlock" hidden></div>
+
+          <div class="sml-stack-card-actions">
+            <button id="sml-stack-btn-replay" class="sml-stack-primary-btn" type="button">
+              TAP TO REPLAY
+            </button>
+            <div class="sml-stack-row-actions">
+              <button id="sml-stack-btn-share" class="sml-stack-secondary-btn" type="button">
+                Copy Challenge
+              </button>
+              <button id="sml-stack-btn-home" class="sml-stack-secondary-btn" type="button">
+                Menu
+              </button>
+            </div>
+          </div>
+          <div class="sml-stack-hint">Tap anywhere outside buttons or press <kbd>Space</kbd></div>
+        </div>
+      </section>
+
+      <!-- Subtle Toast Notification -->
+      <div id="sml-stack-toast" class="sml-stack-toast" role="status" aria-live="polite" hidden></div>
+
+      <!-- Compact ?embed=1 attribution -->
+      <div id="sml-stack-embed-badge" class="sml-stack-embed-badge" hidden>
+        SkyStack · <a href="./" target="_blank" rel="noopener noreferrer">Full Screen</a>
+      </div>
+
+      <!-- WebGL context lost graceful notice -->
+      <div id="sml-stack-context-lost" class="sml-stack-overlay sml-stack-modal-overlay" hidden>
+        <div class="sml-stack-card">
+          <div class="sml-stack-card-kicker">GRAPHICS PAUSED</div>
+          <h2 class="sml-stack-card-title">Restoring WebGL…</h2>
+          <p class="sml-stack-hint">Tap below if it does not resume automatically.</p>
+          <button id="sml-stack-btn-reload" class="sml-stack-primary-btn" type="button">Reload Game</button>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
