@@ -4,8 +4,14 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
+import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
+import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { SkyStackAudio } from './audio';
 import { SkyDome } from './skyDome';
+import { createBeveledSlabGeometry } from './slabGeometry';
+import { SkyStackEnvironment } from './environment';
+import { SkyStackWildlife } from './wildlife';
 import {
   BIOMES,
   SETTINGS,
@@ -93,15 +99,6 @@ interface MilestoneMarker {
   age: number;
 }
 
-interface CloudPuff {
-  mesh: THREE.Mesh;
-  baseY: number;
-  angle: number;
-  radius: number;
-  speed: number;
-  bobPhase: number;
-}
-
 declare global {
   interface Window {
     __GAME_TEST_HOOKS__?: {
@@ -129,22 +126,29 @@ export class SkyStackEngine {
   private pmrem!: THREE.PMREMGenerator;
   private envRT: THREE.WebGLRenderTarget | null = null;
   private skyDome!: SkyDome;
+  private environment!: SkyStackEnvironment;
+  private wildlife!: SkyStackWildlife;
 
   private hemiLight!: THREE.HemisphereLight;
   private keyLight!: THREE.DirectionalLight;
+  private fillLight!: THREE.DirectionalLight;
   private rimLight!: THREE.DirectionalLight;
   private feverLight!: THREE.PointLight;
   private fog!: THREE.FogExp2;
 
-  // Shared geometries
-  private readonly boxGeom = new THREE.BoxGeometry(1, 1, 1);
+  // Shared beveled architectural slab geometry
+  private readonly boxGeom = createBeveledSlabGeometry(0.022, 0.075, 0.022);
+  private readonly edgeLineGeom = new LineSegmentsGeometry();
+  private placedEdgeMat!: LineMaterial;
+  private activeEdgeMat!: LineMaterial;
+  private landingRimMat!: LineMaterial;
+  private landingRim: LineSegments2 | null = null;
   private readonly ringGeom = new THREE.PlaneGeometry(1, 1);
   private readonly particleGeom = new THREE.BoxGeometry(0.14, 0.14, 0.14);
 
   // World groups
   private readonly towerGroup = new THREE.Group();
   private readonly fxGroup = new THREE.Group();
-  private readonly cloudGroup = new THREE.Group();
   private pbMarkerGroup: THREE.Group | null = null;
   private pbMarkerTexture: THREE.CanvasTexture | null = null;
 
@@ -192,7 +196,6 @@ export class SkyStackEngine {
   private rings: ShockRing[] = [];
   private particles: Particle[] = [];
   private milestoneMarkers: MilestoneMarker[] = [];
-  private clouds: CloudPuff[] = [];
 
   // Reusable math scratch (zero per-frame allocations)
   private readonly tmpColorA = new THREE.Color();
@@ -249,8 +252,8 @@ export class SkyStackEngine {
     this.audio = new SkyStackAudio(initialOptions.muted);
 
     this.initRenderer();
+    this.initOutlines();
     this.initScene();
-    this.initClouds();
     this.resetWorld(false);
     this.resize();
     this.attachEvents();
@@ -258,6 +261,128 @@ export class SkyStackEngine {
 
     this.lastFrameTime = performance.now();
     this.loop(this.lastFrameTime);
+  }
+
+  private initOutlines(): void {
+    const edgeBox = new THREE.BoxGeometry(0.962, 0.88, 0.962);
+    const edges = new THREE.EdgesGeometry(edgeBox);
+    this.edgeLineGeom.fromEdgesGeometry(edges);
+    edges.dispose();
+    edgeBox.dispose();
+
+    const res = new THREE.Vector2(1, 1);
+    this.renderer.getDrawingBufferSize(res);
+    this.placedEdgeMat = new LineMaterial({
+      color: '#3e271f',
+      linewidth: 1.0,
+      transparent: true,
+      opacity: 0.0,
+      depthTest: true,
+      worldUnits: false,
+    });
+    this.activeEdgeMat = new LineMaterial({
+      color: '#fff8e8',
+      linewidth: 2.4,
+      transparent: true,
+      opacity: 0.92,
+      depthTest: true,
+      worldUnits: false,
+    });
+    this.landingRimMat = new LineMaterial({
+      color: '#fff5d1',
+      linewidth: 3.6,
+      transparent: true,
+      opacity: 0.96,
+      depthTest: true,
+      depthWrite: false,
+      worldUnits: false,
+    });
+    this.placedEdgeMat.resolution.copy(res);
+    this.activeEdgeMat.resolution.copy(res);
+    this.landingRimMat.resolution.copy(res);
+    this.refreshOutlineColors();
+
+    const rimGeom = new LineSegmentsGeometry();
+    const y = 0.0;
+    rimGeom.setPositions([
+      -0.5, y, -0.5,  0.5, y, -0.5,
+       0.5, y, -0.5,  0.5, y,  0.5,
+       0.5, y,  0.5, -0.5, y,  0.5,
+      -0.5, y,  0.5, -0.5, y, -0.5,
+    ]);
+    this.landingRim = new LineSegments2(rimGeom, this.landingRimMat);
+    this.landingRim.name = 'landing-rim';
+    this.landingRim.renderOrder = 4;
+    this.landingRim.scale.set(1.012, 1, 1.012);
+    this.landingRim.frustumCulled = false;
+  }
+
+  private refreshOutlineColors(): void {
+    if (!this.placedEdgeMat) return;
+    if (this.themeId === 'obsidian') {
+      this.placedEdgeMat.color.set('#d7c4ff');
+      this.activeEdgeMat.color.set('#f4ecff');
+      this.landingRimMat.color.set('#ffffff');
+    } else if (this.themeId === 'glass') {
+      this.placedEdgeMat.color.set('#16384a');
+      this.activeEdgeMat.color.set('#f4feff');
+      this.landingRimMat.color.set('#ffffff');
+    } else if (this.themeId === 'gold') {
+      this.placedEdgeMat.color.set('#4a2e0c');
+      this.activeEdgeMat.color.set('#fff8dc');
+      this.landingRimMat.color.set('#ffffff');
+    } else {
+      this.placedEdgeMat.color.set('#3a221c');
+      this.activeEdgeMat.color.set('#fff7e4');
+      this.landingRimMat.color.set('#ffffff');
+    }
+  }
+
+  private attachOutline(mesh: THREE.Mesh, kind: 'placed' | 'active'): void {
+    const existing = mesh.getObjectByName('slab-outline');
+    if (existing) mesh.remove(existing);
+    const line = new LineSegments2(this.edgeLineGeom, kind === 'active' ? this.activeEdgeMat : this.placedEdgeMat);
+    line.name = 'slab-outline';
+    line.visible = kind === 'active';
+    line.renderOrder = 2;
+    line.frustumCulled = false;
+    mesh.add(line);
+  }
+
+  private setOutlineKind(mesh: THREE.Mesh, kind: 'placed' | 'active'): void {
+    const line = mesh.getObjectByName('slab-outline') as LineSegments2 | undefined;
+    if (!line) {
+      this.attachOutline(mesh, kind);
+      return;
+    }
+    line.material = kind === 'active' ? this.activeEdgeMat : this.placedEdgeMat;
+    line.visible = kind === 'active';
+  }
+
+  private syncLandingRim(): void {
+    if (!this.landingRim) return;
+    const top = this.slabs[this.slabs.length - 1];
+    if (!top || this.state === 'TITLE') {
+      if (this.landingRim.parent) this.landingRim.parent.remove(this.landingRim);
+      return;
+    }
+    if (this.landingRim.parent !== this.towerGroup) {
+      if (this.landingRim.parent) this.landingRim.parent.remove(this.landingRim);
+      this.towerGroup.add(this.landingRim);
+    }
+    // World-space placement so the tall foundation plinth cannot lift the rim off the surface.
+    this.landingRim.position.set(top.x, top.y + 0.014, top.z);
+    this.landingRim.scale.set(top.w * 0.968, 1, top.d * 0.968);
+    this.landingRim.rotation.y = top.mesh.rotation.y;
+  }
+
+  private updateOutlineResolution(): void {
+    if (!this.placedEdgeMat) return;
+    const res = new THREE.Vector2();
+    this.renderer.getDrawingBufferSize(res);
+    this.placedEdgeMat.resolution.copy(res);
+    this.activeEdgeMat.resolution.copy(res);
+    this.landingRimMat.resolution.copy(res);
   }
 
   private initRenderer(): void {
@@ -268,14 +393,14 @@ export class SkyStackEngine {
       alpha: false,
     });
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.04;
+    this.renderer.toneMappingExposure = 1.02;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, SETTINGS.MAX_PIXEL_RATIO));
 
     this.scene = new THREE.Scene();
-    this.fog = new THREE.FogExp2('#d9a49c', 0.0145);
+    this.fog = new THREE.FogExp2('#cc9c88', 0.0068);
     this.scene.fog = this.fog;
 
     this.camera = new THREE.PerspectiveCamera(SETTINGS.CAMERA_FOV, 1, 0.5, 220);
@@ -284,7 +409,7 @@ export class SkyStackEngine {
     this.pmrem = new THREE.PMREMGenerator(this.renderer);
     this.envRT = this.pmrem.fromScene(new RoomEnvironment(), 0.04);
     this.scene.environment = this.envRT.texture;
-    this.scene.environmentIntensity = 0.62;
+    this.scene.environmentIntensity = 0.34;
 
     // Post-processing selective bloom for crisp PERFECT edges, Fever aura, milestones
     const rt = new THREE.WebGLRenderTarget(Math.max(1, window.innerWidth), Math.max(1, window.innerHeight), {
@@ -307,66 +432,49 @@ export class SkyStackEngine {
     this.skyDome = new SkyDome();
     this.scene.add(this.skyDome.mesh);
 
-    this.hemiLight = new THREE.HemisphereLight('#a6b8e0', '#3d3048', 0.85);
+    this.hemiLight = new THREE.HemisphereLight('#b2c7ea', '#3c4856', 0.56);
     this.scene.add(this.hemiLight);
 
-    this.keyLight = new THREE.DirectionalLight('#fff1d9', 1.85);
-    this.keyLight.position.set(11, 22, 9);
+    // Warm golden-hour key sun with crisp-yet-soft 2048 PCF shadows
+    this.keyLight = new THREE.DirectionalLight('#fff2da', 2.55);
+    this.keyLight.position.set(17, 19, 5);
     this.keyLight.castShadow = true;
     this.keyLight.shadow.mapSize.set(1024, 1024);
     this.keyLight.shadow.camera.near = 2;
-    this.keyLight.shadow.camera.far = 65;
-    const sc = 10;
+    this.keyLight.shadow.camera.far = 75;
+    const sc = 11.5;
     this.keyLight.shadow.camera.left = -sc;
     this.keyLight.shadow.camera.right = sc;
     this.keyLight.shadow.camera.top = sc;
     this.keyLight.shadow.camera.bottom = -sc;
-    this.keyLight.shadow.bias = -0.0005;
-    this.keyLight.shadow.normalBias = 0.02;
+    this.keyLight.shadow.bias = -0.00045;
+    this.keyLight.shadow.normalBias = 0.022;
     this.scene.add(this.keyLight);
     this.scene.add(this.keyLight.target);
 
-    this.rimLight = new THREE.DirectionalLight('#98c7ff', 0.72);
-    this.rimLight.position.set(-12, 10, -10);
+    // Cool atmospheric sky-bounce fill on shaded front-left faces
+    this.fillLight = new THREE.DirectionalLight('#8ab8e8', 0.42);
+    this.fillLight.position.set(-14, 8, 12);
+    this.scene.add(this.fillLight);
+
+    // Crisp opposite rim light separating slab silhouettes from sky & haze
+    this.rimLight = new THREE.DirectionalLight('#a8d0ff', 0.46);
+    this.rimLight.position.set(-14, 11, -12);
     this.scene.add(this.rimLight);
 
     this.feverLight = new THREE.PointLight('#ffd87a', 0, 14, 1.5);
     this.scene.add(this.feverLight);
 
-    this.scene.add(this.cloudGroup);
+    // Crafted architectural pier, organic vegetation, reflective coastal water & soft clouds
+    this.environment = new SkyStackEnvironment();
+    this.scene.add(this.environment.root);
+
+    // Biomechanical soaring seabirds & shallow-water koi
+    this.wildlife = new SkyStackWildlife();
+    this.scene.add(this.wildlife.root);
+
     this.scene.add(this.towerGroup);
     this.scene.add(this.fxGroup);
-  }
-
-  private initClouds(): void {
-    const cloudMat = new THREE.MeshStandardMaterial({
-      color: '#ffffff',
-      roughness: 0.95,
-      metalness: 0.0,
-      transparent: true,
-      opacity: 0.24,
-      depthWrite: false,
-    });
-    const geom = new THREE.IcosahedronGeometry(1, 1);
-
-    for (let i = 0; i < 16; i++) {
-      const mesh = new THREE.Mesh(geom, cloudMat);
-      const scale = 1.4 + (i % 5) * 0.55;
-      mesh.scale.set(scale * 1.9, scale * 0.42, scale * 1.2);
-      const angle = (i / 16) * Math.PI * 2;
-      const radius = 9.5 + (i % 4) * 3.8;
-      const baseY = -4 + (i % 6) * 2.1;
-      mesh.position.set(Math.cos(angle) * radius, baseY, Math.sin(angle) * radius);
-      this.cloudGroup.add(mesh);
-      this.clouds.push({
-        mesh,
-        baseY,
-        angle,
-        radius,
-        speed: 0.025 + (i % 3) * 0.015,
-        bobPhase: i * 1.3,
-      });
-    }
   }
 
   private attachEvents(): void {
@@ -400,12 +508,13 @@ export class SkyStackEngine {
 
   public setTheme(theme: ThemeId): void {
     this.themeId = theme;
+    this.refreshOutlineColors();
     // Live-restyle visible slabs immediately so theme selection feels instant on Title screen
     for (const s of this.slabs) {
       this.applyMaterialToMesh(s.mesh, s.floor, false);
     }
     if (this.activeMesh) {
-      this.applyMaterialToMesh(this.activeMesh, this.floor + 1, this.feverActive);
+      this.applyMaterialToMesh(this.activeMesh, this.floor + 1, this.feverActive, true);
     }
   }
 
@@ -535,8 +644,8 @@ export class SkyStackEngine {
     this.activeZ = 0;
     this.activeY = 0;
 
-    // Deep dramatic foundation plinth so tower feels grounded above the clouds
-    const plinthH = SETTINGS.INITIAL_FOUNDATION_HEIGHT;
+    // Crafted stone cap slab flush at y = 0 directly atop the architectural coastal pier
+    const plinthH = 0.36;
     const plinthMesh = this.createSlabMesh(SETTINGS.BASE_SIZE, plinthH, SETTINGS.BASE_SIZE, 0, false);
     plinthMesh.position.set(0, -plinthH * 0.5, 0);
     plinthMesh.receiveShadow = true;
@@ -556,7 +665,7 @@ export class SkyStackEngine {
     this.camTargetY = 2.6;
     if (!spawnActive) {
       // Decorative starter mini-tower on Title screen for immediate visual richness
-      const titleFloors = 5;
+      const titleFloors = 4;
       for (let i = 1; i <= titleFloors; i++) {
         const y = i * SETTINGS.SLAB_HEIGHT;
         const w = SETTINGS.BASE_SIZE * (1 - i * 0.015);
@@ -566,7 +675,7 @@ export class SkyStackEngine {
         this.towerGroup.add(m);
         this.slabs.push({ mesh: m, x: 0, z: 0, w, d, y, floor: i });
       }
-      this.camTargetY = titleFloors * SETTINGS.SLAB_HEIGHT + 1.8;
+      this.camTargetY = titleFloors * SETTINGS.SLAB_HEIGHT + 1.1;
       this.camCurrentY = this.camTargetY;
     } else {
       this.camCurrentY = 2.6;
@@ -578,17 +687,20 @@ export class SkyStackEngine {
 
   private getSlabColor(floorNum: number): THREE.Color {
     const { a, b, t } = this.getBiomeBlend(floorNum);
-    const hueA = a.slabHueStart + ((floorNum * 9.5) % Math.max(12, Math.abs(a.slabHueEnd - a.slabHueStart)));
-    const hueB = b.slabHueStart + ((floorNum * 9.5) % Math.max(12, Math.abs(b.slabHueEnd - b.slabHueStart)));
-    const hue = THREE.MathUtils.lerp(hueA, hueB, t) % 360;
-    const sat = THREE.MathUtils.lerp(a.slabSat, b.slabSat, t);
-    const light = THREE.MathUtils.lerp(a.slabLight, b.slabLight, t);
+    const hueA = a.slabHueStart + ((floorNum * 8.5) % Math.max(12, Math.abs(a.slabHueEnd - a.slabHueStart)));
+    const hueB = b.slabHueStart + ((floorNum * 8.5) % Math.max(12, Math.abs(b.slabHueEnd - b.slabHueStart)));
+    // Subtle deterministic natural stone/ceramic course micro-variation
+    const micro = Math.sin(floorNum * 12.9898) * 43758.5453;
+    const frac = micro - Math.floor(micro) - 0.5; // [-0.5, 0.5]
+    const hue = (THREE.MathUtils.lerp(hueA, hueB, t) + frac * 5.2) % 360;
+    const sat = THREE.MathUtils.clamp(THREE.MathUtils.lerp(a.slabSat, b.slabSat, t) * 1.1 + frac * 0.06, 0.25, 0.92);
+    const light = THREE.MathUtils.clamp(THREE.MathUtils.lerp(a.slabLight, b.slabLight, t) * 0.8 + frac * 0.045, 0.28, 0.72);
     const col = new THREE.Color();
     col.setHSL(((hue % 360) + 360) % 360 / 360, sat, light);
     return col;
   }
 
-  private applyMaterialToMesh(mesh: THREE.Mesh, floorNum: number, feverGlow: boolean): void {
+  private applyMaterialToMesh(mesh: THREE.Mesh, floorNum: number, feverGlow: boolean, active = false): void {
     const theme = getThemeConfig(this.themeId);
     const tex = getThemeTextures(this.themeId);
     const color = this.getSlabColor(floorNum);
@@ -602,18 +714,25 @@ export class SkyStackEngine {
     }
 
     const oldMat = mesh.material as THREE.Material | undefined;
+    if (active && this.themeId !== 'obsidian') {
+      color.offsetHSL(0, 0.08, 0.06);
+    } else if (active) {
+      color.offsetHSL(0, 0.04, 0.08);
+    }
+
     const mat = new THREE.MeshPhysicalMaterial({
       color,
       map: tex.map,
       roughnessMap: tex.roughnessMap,
       bumpMap: tex.bumpMap,
       bumpScale: 0.015,
-      emissive: feverGlow ? new THREE.Color('#ffb947') : new THREE.Color(theme.edgeGlow),
-      emissiveMap: tex.emissiveMap,
-      emissiveIntensity: feverGlow ? 0.55 : theme.emissiveStrength * (tex.emissiveMap ? 1.4 : 0.25),
+      vertexColors: true,
+      emissive: feverGlow ? new THREE.Color('#ffb947') : active ? new THREE.Color('#fff1c4') : new THREE.Color(theme.edgeGlow),
+      emissiveMap: active ? null : tex.emissiveMap,
+      emissiveIntensity: feverGlow ? 0.55 : active ? 0.08 : theme.emissiveStrength * (tex.emissiveMap ? 1.4 : 0.25),
       metalness: theme.metalness,
-      roughness: theme.roughness,
-      clearcoat: theme.clearcoat,
+      roughness: THREE.MathUtils.clamp(theme.roughness + 0.1 + ((Math.sin(floorNum * 7.31) * 0.5) * 0.1), 0.15, 0.95),
+      clearcoat: theme.clearcoat * 0.45,
       clearcoatRoughness: theme.clearcoatRoughness,
       transparent: theme.opacity < 1,
       opacity: theme.opacity,
@@ -622,12 +741,13 @@ export class SkyStackEngine {
     if (oldMat) oldMat.dispose();
   }
 
-  private createSlabMesh(w: number, h: number, d: number, floorNum: number, feverGlow: boolean): THREE.Mesh {
+  private createSlabMesh(w: number, h: number, d: number, floorNum: number, feverGlow: boolean, active = false): THREE.Mesh {
     const mesh = new THREE.Mesh(this.boxGeom);
     mesh.scale.set(w, h, d);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
-    this.applyMaterialToMesh(mesh, floorNum, feverGlow);
+    this.applyMaterialToMesh(mesh, floorNum, feverGlow, active);
+    this.attachOutline(mesh, active ? 'active' : 'placed');
     return mesh;
   }
 
@@ -646,7 +766,7 @@ export class SkyStackEngine {
     if (this.activeAxis === 'x') this.activeX = this.activePos;
     else this.activeZ = this.activePos;
 
-    const mesh = this.createSlabMesh(this.activeW, SETTINGS.SLAB_HEIGHT, this.activeD, this.floor + 1, this.feverActive);
+    const mesh = this.createSlabMesh(this.activeW, SETTINGS.SLAB_HEIGHT, this.activeD, this.floor + 1, this.feverActive, true);
     mesh.position.set(this.activeX, this.activeY - SETTINGS.SLAB_HEIGHT * 0.5, this.activeZ);
     this.towerGroup.add(mesh);
     this.activeMesh = mesh;
@@ -773,6 +893,7 @@ export class SkyStackEngine {
       this.activeMesh.scale.set(placedW, SETTINGS.SLAB_HEIGHT, placedD);
       this.activeMesh.position.set(placedX, this.activeY - SETTINGS.SLAB_HEIGHT * 0.5, placedZ);
       this.applyMaterialToMesh(this.activeMesh, this.floor, this.feverActive);
+      this.setOutlineKind(this.activeMesh, 'placed');
 
       // Luminous shockwave ring + particles
       const ringColor = this.feverActive ? '#ffd966' : getThemeConfig(this.themeId).edgeGlow;
@@ -825,6 +946,7 @@ export class SkyStackEngine {
       this.activeMesh.scale.set(placedW, SETTINGS.SLAB_HEIGHT, placedD);
       this.activeMesh.position.set(placedX, this.activeY - SETTINGS.SLAB_HEIGHT * 0.5, placedZ);
       this.applyMaterialToMesh(this.activeMesh, this.floor, false);
+      this.setOutlineKind(this.activeMesh, 'placed');
 
       this.audio.playSliceClick(pan, overlap / size);
       this.triggerHaptic(10);
@@ -1129,6 +1251,7 @@ export class SkyStackEngine {
     this.composer.setPixelRatio(basePr * this.drsScale);
     this.composer.setSize(this.width, this.height);
     this.bloomPass.setSize(this.width, this.height);
+    this.updateOutlineResolution();
   }
 
   private updateDrs(dt: number): void {
@@ -1167,6 +1290,7 @@ export class SkyStackEngine {
 
     if (this.hitstopTimer > 0) {
       this.hitstopTimer = Math.max(0, this.hitstopTimer - dt);
+      this.syncLandingRim();
       this.composer.render();
       return;
     }
@@ -1174,6 +1298,7 @@ export class SkyStackEngine {
     if (this.state !== 'PAUSED') {
       this.update(dt);
     }
+    this.syncLandingRim();
     this.composer.render();
   }
 
@@ -1257,15 +1382,19 @@ export class SkyStackEngine {
       this.camCurrentY
     );
 
-    // Subtle orbiting clouds
-    for (const c of this.clouds) {
-      c.angle += c.speed * dt;
-      c.mesh.position.set(
-        Math.cos(c.angle) * c.radius,
-        this.camCurrentY - 6.5 + c.baseY + Math.sin(this.elapsed * 0.55 + c.bobPhase) * 0.35,
-        Math.sin(c.angle) * c.radius
-      );
-    }
+    // Update reflective coastal water, swaying foliage, soft atmospheric clouds & wildlife
+    this.environment.update(
+      this.elapsed,
+      dt,
+      this.camCurrentY,
+      this.tmpSkyHorizon,
+      this.tmpSkyMid,
+      this.tmpSun,
+      this.fog.color,
+      this.fog.density,
+      this.reducedMotion
+    );
+    this.wildlife.update(this.elapsed, dt, this.camCurrentY, this.reducedMotion);
 
     // Debris physics
     for (let i = this.debris.length - 1; i >= 0; i--) {
@@ -1369,7 +1498,7 @@ export class SkyStackEngine {
     this.camera.lookAt(this.tmpLook);
 
     // Keep shadow frustum locked near tower top
-    this.keyLight.position.set(11, this.camCurrentY + 18, 9);
+    this.keyLight.position.set(18, this.camCurrentY + 16, 3);
     this.keyLight.target.position.set(0, this.camCurrentY - 1.5, 0);
     this.keyLight.target.updateMatrixWorld();
   }
@@ -1385,6 +1514,8 @@ export class SkyStackEngine {
 
     this.clearDynamicObjects();
     this.skyDome.dispose();
+    this.environment.dispose();
+    this.wildlife.dispose();
     this.boxGeom.dispose();
     this.ringGeom.dispose();
     this.particleGeom.dispose();

@@ -37,31 +37,55 @@ float noise(vec2 p) {
   );
 }
 
+float fbm(vec2 p) {
+  float v = 0.0;
+  float a = 0.5;
+  for (int i = 0; i < 3; i++) {
+    v += a * noise(p);
+    p = p * 2.08 + vec2(7.1, 13.7);
+    a *= 0.5;
+  }
+  return v;
+}
+
 void main() {
   vec3 dir = normalize(vWorldPos);
   float h = clamp(dir.y * 0.5 + 0.5, 0.0, 1.0);
 
-  // Smooth 3-stop atmospheric gradient
-  vec3 col = mix(uHorizonColor, uMidColor, smoothstep(0.28, 0.58, h));
-  col = mix(col, uTopColor, smoothstep(0.55, 0.94, h));
+  // Rich Rayleigh-inspired atmospheric gradient from warm horizon haze to deep zenith
+  vec3 col = mix(uHorizonColor, uMidColor, smoothstep(0.32, 0.62, h));
+  col = mix(col, uTopColor, smoothstep(0.56, 0.94, h));
 
-  // Subtle horizon warm band
-  float horizonBand = exp(-pow(abs(dir.y + 0.04) * 5.0, 2.0));
-  col += uSunColor * horizonBand * 0.22;
+  // Subtle atmospheric Mie horizon glow band
+  float horizonBand = exp(-pow(abs(dir.y + 0.02) * 5.8, 2.0));
+  col += uSunColor * horizonBand * 0.20;
 
-  // Soft sun/moon halo
+  // Soft golden sun disc & broad atmospheric scattering halo
   float sunDot = max(dot(dir, normalize(uSunDir)), 0.0);
-  col += uSunColor * pow(sunDot, 16.0) * 0.34;
-  col += uSunColor * pow(sunDot, 180.0) * 0.55;
+  col += uSunColor * pow(sunDot, 10.0) * 0.28;
+  col += uSunColor * pow(sunDot, 120.0) * 0.55;
 
-  // Subtle stylized drifting cloud wisps below and near horizon
-  if (dir.y > -0.35 && dir.y < 0.48) {
-    vec2 cloudUv = dir.xz / max(0.22, abs(dir.y) + 0.28) * 1.45 + vec2(uTime * 0.012, uTime * 0.004);
-    float c1 = noise(cloudUv);
-    float c2 = noise(cloudUv * 2.1 + 4.3);
-    float cloud = smoothstep(0.54, 0.82, c1 * 0.65 + c2 * 0.35);
-    float mask = smoothstep(-0.32, 0.02, dir.y) * (1.0 - smoothstep(0.18, 0.45, dir.y));
-    col = mix(col, mix(uHorizonColor, uSunColor, 0.48), cloud * mask * 0.28);
+  // Distant painterly coastal mountain silhouette band right along the horizon
+  if (dir.y > -0.06 && dir.y < 0.09) {
+    float az = atan(dir.z, dir.x);
+    float ridge =
+      0.018 * sin(az * 3.0 + 0.8) +
+      0.012 * cos(az * 7.0 - 1.4) +
+      0.006 * sin(az * 13.0 + 2.1) +
+      0.022;
+    float mtnMask = 1.0 - smoothstep(ridge - 0.006, ridge + 0.006, dir.y);
+    float belowHorizon = smoothstep(-0.04, 0.0, dir.y);
+    vec3 mtnCol = mix(uMidColor, uHorizonColor, 0.58) * 0.78;
+    col = mix(col, mtnCol, mtnMask * belowHorizon * 0.42);
+  }
+
+  // Soft high-altitude cirrus cloud wisps
+  if (dir.y > -0.15 && dir.y < 0.55) {
+    vec2 cloudUv = dir.xz / max(0.24, abs(dir.y) + 0.30) * 1.35 + vec2(uTime * 0.009, uTime * 0.003);
+    float c = fbm(cloudUv);
+    float cloud = smoothstep(0.50, 0.82, c);
+    float mask = smoothstep(-0.12, 0.06, dir.y) * (1.0 - smoothstep(0.20, 0.50, dir.y));
+    col = mix(col, mix(uHorizonColor, uSunColor, 0.58), cloud * mask * 0.20);
   }
 
   // Aurora ribbons for Midnight Aurora & Starlight Orbit
@@ -104,11 +128,11 @@ export class SkyDome {
       side: THREE.BackSide,
       depthWrite: false,
       uniforms: {
-        uTopColor: { value: new THREE.Color('#2a3c7a') },
-        uMidColor: { value: new THREE.Color('#7c6da8') },
-        uHorizonColor: { value: new THREE.Color('#f4b592') },
-        uSunColor: { value: new THREE.Color('#ffe0b5') },
-        uSunDir: { value: new THREE.Vector3(-0.65, 0.28, -0.7).normalize() },
+        uTopColor: { value: new THREE.Color('#243b70') },
+        uMidColor: { value: new THREE.Color('#6a76a8') },
+        uHorizonColor: { value: new THREE.Color('#e2a584') },
+        uSunColor: { value: new THREE.Color('#ffe2b8') },
+        uSunDir: { value: new THREE.Vector3(-0.62, 0.24, -0.74).normalize() },
         uTime: { value: 0 },
         uAuroraStrength: { value: 0 },
         uStarStrength: { value: 0.08 },
